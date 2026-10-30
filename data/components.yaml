@@ -1,0 +1,129 @@
+# Component catalog for Raggy AI Architect.
+# Every component MUST have `cost_tier` (free | freemium | paid) and `hosting` (local | api | either)
+# because the generic rules in rules.yaml read them.
+# Only put numbers here that you have verified in official docs; leave an attribute out
+# if unsure (rules skip comparisons when an attribute is missing).
+# LLM entries are model *tiers*: update the concrete model name as providers change theirs.
+
+chunker:
+  - name: fixed_size
+    description: Split text into equal-length windows with overlap. Fast and predictable, ignores structure.
+    attributes: {default_chunk_tokens: 512, preserves_structure: false, cost_tier: free, hosting: local}
+  - name: recursive_character
+    description: Split on paragraphs, then sentences, then words until chunks fit. Common default in LangChain/LlamaIndex.
+    attributes: {default_chunk_tokens: 512, preserves_structure: true, cost_tier: free, hosting: local}
+  - name: semantic
+    description: Split where embedding similarity between adjacent sentences drops. Better boundaries, costs extra embedding passes at ingestion.
+    attributes: {default_chunk_tokens: 512, preserves_structure: true, cost_tier: free, hosting: local}
+  - name: sentence_window
+    description: Index single sentences, return surrounding sentences at retrieval time. Good for precise matching with more context.
+    attributes: {default_chunk_tokens: 128, preserves_structure: true, cost_tier: free, hosting: local}
+  - name: contextual_chunks
+    description: An LLM writes a short context (about 50-100 tokens) that is prepended to each chunk before embedding and BM25 indexing. Costs one LLM call per chunk at ingestion; free if the context LLM runs locally.
+    attributes: {preserves_structure: true, needs_ingestion_llm_call: true, cost_tier: freemium, hosting: either}
+
+embedder:
+  - name: bge-small-en-v1.5
+    description: Small open embedding model, fast on CPU.
+    attributes: {dim: 384, max_tokens: 512, cost_tier: free, hosting: local}
+  - name: bge-base-en-v1.5
+    description: Larger BGE model, better quality, slower on CPU.
+    attributes: {dim: 768, max_tokens: 512, cost_tier: free, hosting: local}
+  - name: bge-m3
+    description: Open multilingual embedding model from BAAI with a long input window. Produces dense (and optionally sparse) vectors. Needs a GPU or patience on CPU.
+    attributes: {dim: 1024, max_tokens: 8192, cost_tier: free, hosting: local}
+  - name: all-MiniLM-L6-v2
+    description: Very small sentence-transformers model. Short input limit.
+    attributes: {dim: 384, max_tokens: 256, cost_tier: free, hosting: local}
+  - name: nomic-embed-text
+    description: Open long-context embedding model, available through Ollama.
+    attributes: {dim: 768, max_tokens: 8192, cost_tier: free, hosting: local}
+  - name: openai-text-embedding-3-small
+    description: Hosted embedding API. Pay per token, no local compute.
+    attributes: {dim: 1536, max_tokens: 8191, cost_tier: paid, hosting: api}
+  - name: openai-text-embedding-3-large
+    description: Larger hosted OpenAI embedding model. Output dimensions can be shortened at request time (Supabase's hybrid-search guide uses 512).
+    attributes: {dim: 3072, max_tokens: 8191, supports_dim_reduction: true, cost_tier: paid, hosting: api}
+  - name: gemini-text-embedding-004
+    description: Google's hosted embedding model through the Gemini API. Free tier with rate limits. The dim value is from memory, verify against Google's docs.
+    attributes: {dim: 768, cost_tier: freemium, hosting: api}
+
+vector_store:
+  - name: pgvector
+    description: Postgres extension. Vectors live next to relational data, so metadata filtering is plain SQL. Runs on Supabase or self-hosted.
+    attributes: {max_index_dim: 2000, metadata_filtering: true, cost_tier: free, hosting: either}
+  - name: chroma
+    description: Embedded vector DB for prototypes; runs in-process or as a small server.
+    attributes: {metadata_filtering: true, cost_tier: free, hosting: local}
+  - name: faiss
+    description: Similarity-search library. In-memory index, no built-in persistence layer or metadata store.
+    attributes: {metadata_filtering: false, cost_tier: free, hosting: local}
+  - name: qdrant
+    description: Dedicated vector DB with strong payload filtering. Self-host or use their cloud.
+    attributes: {metadata_filtering: true, cost_tier: freemium, hosting: either}
+  - name: pinecone
+    description: Fully managed vector DB. No infrastructure to run.
+    attributes: {metadata_filtering: true, cost_tier: freemium, hosting: api}
+  - name: weaviate
+    description: Open-source vector DB with built-in hybrid (BM25 + vector) search. Self-host with Docker or use their cloud.
+    attributes: {metadata_filtering: true, cost_tier: freemium, hosting: either}
+  - name: milvus
+    description: Open-source vector DB built for large collections. Self-host or use a managed cloud.
+    attributes: {metadata_filtering: true, cost_tier: freemium, hosting: either}
+
+retriever:
+  - name: dense
+    description: Embedding similarity search only.
+    attributes: {needs_extra_llm_call: false, cost_tier: free, hosting: local}
+  - name: bm25
+    description: Keyword (sparse) search. Strong on exact terms, IDs, code identifiers.
+    attributes: {needs_extra_llm_call: false, cost_tier: free, hosting: local}
+  - name: hybrid
+    description: Dense plus BM25, merged with reciprocal rank fusion.
+    attributes: {needs_extra_llm_call: false, cost_tier: free, hosting: local}
+  - name: multi_query
+    description: LLM rewrites the question into several queries, results merged. Better recall, one extra LLM call per request.
+    attributes: {needs_extra_llm_call: true, cost_tier: free, hosting: local}
+
+reranker:
+  - name: none
+    description: No reranking; use retriever order.
+    attributes: {latency_impact: none, cost_tier: free, hosting: local}
+  - name: cross-encoder-minilm
+    description: Small MS MARCO cross-encoder. Cheap reranking on CPU.
+    attributes: {latency_impact: medium, cost_tier: free, hosting: local}
+  - name: bge-reranker-base
+    description: Stronger open cross-encoder. Noticeably slower on CPU.
+    attributes: {latency_impact: high, cost_tier: free, hosting: local}
+  - name: cohere-rerank
+    description: Hosted reranking API. Network round trip, free trial tier then paid.
+    attributes: {latency_impact: medium, cost_tier: paid, hosting: api}
+  - name: flagembedding-llm-reranker
+    description: FlagEmbedding's LLM-based reranker built on a 2B Gemma model, as used in the AutoRAG paper. latency_impact is a judgment, not a measurement.
+    attributes: {latency_impact: high, cost_tier: free, hosting: local}
+  - name: bge-reranker-v2-m3
+    description: Open multilingual cross-encoder reranker from BAAI. latency_impact is a judgment, not a measurement.
+    attributes: {latency_impact: high, cost_tier: free, hosting: local}
+
+llm:
+  - name: llama-3.2-3b-ollama
+    description: Small local model served through Ollama. Runs on a laptop, weaker reasoning.
+    attributes: {cost_tier: free, hosting: local}
+  - name: llama-3.3-70b-groq
+    description: Large open model through Groq's hosted API. Fast, free tier is rate limited.
+    attributes: {cost_tier: freemium, hosting: api}
+  - name: gemini-flash
+    description: Google's Flash-tier model through the Gemini API. Free tier with rate limits.
+    attributes: {cost_tier: freemium, hosting: api}
+  - name: openai-mini-tier
+    description: OpenAI's small hosted model tier. Pay per token.
+    attributes: {cost_tier: paid, hosting: api}
+  - name: gpt-3.5-turbo
+    description: OpenAI's older small hosted model, used as the generator in the AutoRAG paper. Pay per token.
+    attributes: {cost_tier: paid, hosting: api}
+  - name: gpt-4
+    description: OpenAI's larger hosted model, used by Thomson Reuters in their support RAG post. Pay per token.
+    attributes: {cost_tier: paid, hosting: api}
+  - name: qwen3-9b-ollama
+    description: Mid-size open model served locally through Ollama. Needs a decent GPU or lots of RAM; stronger than a 3B model.
+    attributes: {cost_tier: free, hosting: local}

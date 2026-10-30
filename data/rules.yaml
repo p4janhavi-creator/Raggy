@@ -1,0 +1,85 @@
+# Compatibility rules, evaluated against a candidate stack (one component per category)
+# and the user's requirement profile.
+#
+# severity: block = stack is invalid, warn = allowed but flag it in the explanation
+#
+# type: compare
+#   Cross-component check. Violation when NOT (left <op> right).
+#   Skipped if either category is absent from the stack or either attribute is missing.
+#   Optional downgrade_if {category, attr, equals}: if that component matches, a violation
+#   is reported as `warn` instead of its normal severity, with downgrade_note appended.
+#   Optional `relax_if: {category, attr}`: when that component attribute is true, a violation
+#   is downgraded from block to warn.
+#
+# type: forbid_when
+#   Violation when the `when` condition(s) hold AND a component
+#   (category "any" = every component in the stack) has attribute == `component.equals`.
+
+- id: embedder-dim-fits-index
+  description: Embedding dimension must not exceed the vector store's max indexable dimension.
+  severity: block
+  type: compare
+  params:
+    left: {category: embedder, attr: dim}
+    op: "<="
+    right: {category: vector_store, attr: max_index_dim}
+    # Some embedders can return shorter vectors on request (e.g. OpenAI text-embedding-3-*).
+    # Then the stack is workable, so downgrade block -> warn and say what to do.
+    downgrade_if: {category: embedder, attr: supports_dim_reduction, equals: true}
+    downgrade_note: Shorten the embedding output dimension to fit the index.
+    # If the violating side's component has this attribute set to true, report a warning
+    # ("shorten the vectors") instead of a block.
+    relax_if: {category: embedder, attr: supports_dim_reduction}
+
+- id: chunk-fits-embedder-window
+  description: Default chunk size must fit within the embedder's input token limit, or text gets truncated silently.
+  severity: block
+  type: compare
+  params:
+    left: {category: chunker, attr: default_chunk_tokens}
+    op: "<="
+    right: {category: embedder, attr: max_tokens}
+
+- id: free-budget-forbids-paid
+  description: A free-budget project cannot include paid components.
+  severity: block
+  type: forbid_when
+  params:
+    when: {field: budget_tier, equals: free}
+    component: {category: any, attr: cost_tier, equals: paid}
+
+- id: free-budget-freemium-rate-limits
+  description: Freemium components are usable at free budget but carry rate limits that can break under load.
+  severity: warn
+  type: forbid_when
+  params:
+    # `when` may be one condition or a list; all must hold. Conditions use equals or not_equals.
+    # Self-hosted freemium tools (Qdrant, Weaviate...) have no rate limits, so skip for local.
+    when:
+      - {field: budget_tier, equals: free}
+      - {field: hosting, not_equals: local}
+    component: {category: any, attr: cost_tier, equals: freemium}
+
+- id: local-hosting-forbids-api
+  description: Local-only hosting rules out components that require a remote API.
+  severity: block
+  type: forbid_when
+  params:
+    when: {field: hosting, equals: local}
+    component: {category: any, attr: hosting, equals: api}
+
+- id: realtime-slow-reranker
+  description: Realtime latency needs conflict with high-latency rerankers.
+  severity: warn
+  type: forbid_when
+  params:
+    when: {field: latency_need, equals: realtime}
+    component: {category: reranker, attr: latency_impact, equals: high}
+
+- id: realtime-extra-llm-call
+  description: Retrievers that add an LLM call per query add seconds of latency, a poor fit for realtime use.
+  severity: warn
+  type: forbid_when
+  params:
+    when: {field: latency_need, equals: realtime}
+    component: {category: retriever, attr: needs_extra_llm_call, equals: true}

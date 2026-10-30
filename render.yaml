@@ -1,0 +1,27 @@
+# Render Blueprint: New > Blueprint, point it at this repo. Secrets marked sync:false are asked
+# for in the dashboard. Check Render's current free-tier limits before relying on this.
+services:
+  - type: web
+    name: raggy-backend
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: ENV
+        value: prod
+      - key: DATABASE_URL
+        sync: false            # Supabase connection string
+      - key: LLM_PROVIDER
+        value: groq
+      - key: LLM_MODEL
+        value: llama-3.3-70b-versatile
+      - key: GROQ_API_KEY
+        sync: false
+      - key: EMBEDDING_PROVIDER
+        value: hf_api
+      - key: HF_API_TOKEN
+        sync: false
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: CORS_ORIGINS
+        sync: false            # JSON list, e.g. ["https://your-app.vercel.app"]

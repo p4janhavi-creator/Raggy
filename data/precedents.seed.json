@@ -1,0 +1,223 @@
+{
+  "_readme": "UNVERIFIED drafts from sources I read on 2026-10-09. Not loaded by the seeder. For each entry: open source_url, check the fields against the page, fix anything wrong, then move the entry into precedents.seed.json. Fields listed under _inferred are NOT stated by the source; they are my judgement, change them if you disagree. Fetched page text was summarised by a tool, so check every number in `results` against the original table or paragraph.",
+  "precedents": [
+    {
+      "title": "AutoRAG paper: best pipeline found on arXiv-paper QA (ARAGOG)",
+      "use_case": "Greedy node-by-node search over RAG modules on 423 AI/LLM arXiv papers, evaluated on 107 GPT-4-generated, human-reviewed QA pairs. Reports the best module chosen at each stage and the final pipeline's generation scores.",
+      "data_type": "pdf_docs",
+      "scale": "small",
+      "latency_need": "batch",
+      "budget_tier": "low",
+      "hosting": "cloud",
+      "components": {
+        "chunker": "fixed_size",
+        "embedder": "openai-text-embedding-3-large",
+        "retriever": "hybrid",
+        "reranker": "flagembedding-llm-reranker",
+        "llm": "gpt-3.5-turbo"
+      },
+      "results": {
+        "evidence_level": "reported_results",
+        "chunking": "512 tokens, 50 overlap (single setting tested)",
+        "retriever_choice": "Hybrid DBSF (weights 0.7/0.3), Ragas context precision@10 = 0.696401 vs VectorDB alone 0.522239 and BM25 alone 0.649015",
+        "reranker_choice": "FlagEmbedding LLM reranker, Ragas context precision@5 = 0.838253 vs no reranker 0.770846",
+        "final_pipeline_generation": {
+          "METEOR": 0.3246,
+          "ROUGE": 0.3054,
+          "SemScore": 0.9186,
+          "G-Eval": 3.8037
+        },
+        "note": "Query expansion (HyDE, decomposition) scored lower than pass-through here"
+      },
+      "source_url": "https://arxiv.org/abs/2410.20878",
+      "source_type": "paper",
+      "_inferred": [
+        "scale (423 papers -> small)",
+        "latency_need (offline evaluation, not a latency study)",
+        "budget_tier (uses paid OpenAI APIs)",
+        "hosting"
+      ],
+      "_not_stated_in_source_summary": [
+        "vector store",
+        "chunker type name (fixed 512/50 treated as fixed_size)"
+      ],
+      "_note": "Retriever fusion is DBSF, not the RRF described in the catalog's `hybrid` entry. Same family, different merge."
+    },
+    {
+      "title": "Anthropic Contextual Retrieval: contextual embeddings + BM25 + reranking",
+      "use_case": "Retrieval pipeline that prepends LLM-written context to each chunk before embedding and BM25 indexing, then reranks. Evaluated across codebases, fiction, arXiv papers and science papers using top-20 retrieval failure rate.",
+      "data_type": "mixed",
+      "scale": "medium",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "cloud",
+      "components": {
+        "chunker": "contextual_chunks",
+        "embedder": "gemini-text-embedding-004",
+        "retriever": "hybrid",
+        "reranker": "cohere-rerank"
+      },
+      "results": {
+        "evidence_level": "reported_results",
+        "metric": "top-20 chunk retrieval failure rate, baseline 5.7%",
+        "contextual_embeddings": "3.7% (35% reduction)",
+        "plus_contextual_bm25": "2.9% (49% reduction)",
+        "plus_reranking": "1.9% (67% reduction)",
+        "retrieval_setup": "top 150 chunks retrieved, reranked to top 20",
+        "context_generation_llm": "Claude 3 Haiku",
+        "alternative_embedder": "Voyage embeddings performed comparably to Gemini",
+        "ingestion_cost_example": "$1.02 per million document tokens under the post's stated assumptions"
+      },
+      "source_url": "https://www.anthropic.com/news/contextual-retrieval",
+      "source_type": "blog",
+      "_inferred": [
+        "scale",
+        "latency_need",
+        "budget_tier",
+        "hosting"
+      ],
+      "_not_stated_in_source_summary": [
+        "answer-generation LLM (omitted)",
+        "vector store",
+        "exact chunk size used in experiments"
+      ],
+      "_note": "The post says Gemini and Voyage were the most effective embedders; I picked Gemini because it is in the averaged graphs. Check whether you would rather record Voyage and add it to the catalog."
+    },
+    {
+      "title": "Supabase reference implementation: hybrid search in Postgres (pgvector + tsvector)",
+      "use_case": "Documentation example of hybrid search inside Postgres: keyword search with tsvector and a GIN index, semantic search with a 512-dimension pgvector column and HNSW index, merged by reciprocal rank fusion. A reference implementation, not a reported deployment.",
+      "data_type": "mixed",
+      "scale": "medium",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "cloud",
+      "components": {
+        "embedder": "openai-text-embedding-3-large",
+        "vector_store": "pgvector",
+        "retriever": "hybrid"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "embedding_dimensions_used": 512,
+        "fusion": "RRF, rrf_k default 50, full_text_weight and semantic_weight default 1",
+        "index": "HNSW on the vector column, GIN on the tsvector column",
+        "note": "The guide gives no benchmarks, record counts or latency figures"
+      },
+      "source_url": "https://supabase.com/docs/guides/ai/hybrid-search",
+      "source_type": "docs",
+      "_inferred": [
+        "data_type",
+        "scale",
+        "latency_need",
+        "budget_tier",
+        "hosting"
+      ],
+      "_note": "Weakest evidence of the three: no outcomes reported. Keep it only if you accept 'recommended reference implementation' as a precedent type. It matters for your rules: text-embedding-3-large is 3072-d, over pgvector's 2000-d index limit, and this guide shortens it to 512, so the dim rule would wrongly block it."
+    },
+    {
+      "title": "askme (GitHub): local-first hybrid RAG with bge-m3, Weaviate and bge-reranker",
+      "use_case": "Open-source hybrid RAG system with reranking and an evaluation framework. Combines BM25/sparse and dense retrieval, fuses with RRF by default, reranks with a local cross-encoder, and generates through Ollama or an OpenAI-compatible API. Runs locally by default with Docker Compose.",
+      "data_type": "mixed",
+      "scale": "medium",
+      "latency_need": "interactive",
+      "budget_tier": "free",
+      "hosting": "local",
+      "components": {
+        "embedder": "bge-m3",
+        "vector_store": "weaviate",
+        "retriever": "hybrid",
+        "reranker": "bge-reranker-v2-m3"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "stated_targets": "P95 under 1500 ms retrieval, under 1800 ms with reranking; about 50k documents per node",
+        "fusion": "RRF default; alpha, relative score and ranked also supported",
+        "candidates": "50 initial candidates in config, final top-8 after reranking",
+        "alternative_vector_stores": "Milvus 2.5+ and Qdrant supported",
+        "evidence_note": "design targets only, no benchmark results reported"
+      },
+      "source_url": "https://github.com/deadjoe/askme",
+      "source_type": "repo",
+      "_inferred": [
+        "data_type",
+        "latency_need (derived from the stated P95 targets)",
+        "budget_tier (local-only by default)"
+      ],
+      "_not_stated_in_source_summary": [
+        "chunking approach",
+        "a single fixed LLM (it is configurable)"
+      ],
+      "_note": "The README is inconsistent about the reranker name (bge-reranker-v2.5 in one place, v2-m3 elsewhere). I used v2-m3, which appears in the config sections. Check the repo. Targets are not measured results."
+    },
+    {
+      "title": "rawrag (GitHub): fully local RAG over personal notes with Qdrant and Ollama",
+      "use_case": "Local RAG for querying personal markdown notes with local LLMs, with no cloud services. Dense retrieval in Qdrant, then deduplication, cross-encoder reranking, MMR diversity, neighbor-chunk fetching and lost-in-the-middle reordering. Answers stream through Ollama via FastAPI.",
+      "data_type": "mixed",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "free",
+      "hosting": "local",
+      "components": {
+        "embedder": "bge-m3",
+        "vector_store": "qdrant",
+        "retriever": "dense",
+        "reranker": "bge-reranker-v2-m3",
+        "llm": "qwen3-9b-ollama"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "retrieval_pipeline": "dense top 20 -> dedupe -> rerank -> MMR (lambda 0.7, top 5) -> neighbor chunks -> reorder",
+        "embedding_serving": "bge-m3 via Ollama",
+        "evidence_note": "none reported"
+      },
+      "source_url": "https://github.com/krllstdn/rag",
+      "source_type": "repo",
+      "_inferred": [
+        "data_type (markdown notes, mapped to mixed)",
+        "scale (personal notes -> small)",
+        "latency_need",
+        "llm mapping (README names a Qwen3 9B variant; I used the catalog's generic Qwen3 9B entry)"
+      ],
+      "_not_stated_in_source_summary": [
+        "chunk size or strategy",
+        "any benchmark"
+      ],
+      "_note": "Closest match to your zero-cost, local-first constraint, but a one-person hobby repo with no outcomes. Treat as a 'reference stack', not validated evidence."
+    },
+    {
+      "title": "Thomson Reuters Labs: RAG for customer support with Milvus and GPT-4",
+      "use_case": "RAG assistant that helps support agents resolve customer issues. Knowledge base articles are chunked, embedded with a sentence transformer and stored in Milvus; retrieved context is sent to GPT-4. The post shows one qualitative comparison where the RAG answer matched the product's resolution steps and the non-RAG answer was less accurate.",
+      "data_type": "web_pages",
+      "scale": "large",
+      "latency_need": "interactive",
+      "budget_tier": "enterprise",
+      "hosting": "cloud",
+      "components": {
+        "embedder": "all-MiniLM-L6-v2",
+        "vector_store": "milvus",
+        "retriever": "dense",
+        "llm": "gpt-4"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "claim": "the post concludes RAG reduces resolution times but gives no figure",
+        "evidence_note": "qualitative only, no numbers"
+      },
+      "source_url": "https://medium.com/tr-labs-ml-engineering-blog/better-customer-support-using-retrieval-augmented-generation-rag-at-thomson-reuters-4d140a6044c3",
+      "source_type": "blog",
+      "_inferred": [
+        "data_type",
+        "scale (post cites hundreds of thousands of KB articles as the agents' problem, not as the indexed size)",
+        "latency_need",
+        "budget_tier",
+        "hosting"
+      ],
+      "_not_stated_in_source_summary": [
+        "chunk size or method",
+        "reranker",
+        "latency figures"
+      ],
+      "_note": "CONFLICT TO CHECK: an Evidently AI roundup describing this same post says the vector DB and the model are unnamed, while my read of the post names Milvus, all-MiniLM-L6-v2 and GPT-4. Open the post and confirm before using this entry. Also note all-MiniLM-L6-v2 has a 256-token input limit in the catalog, so the chunk size matters here."
+    }
+  ]
+}
