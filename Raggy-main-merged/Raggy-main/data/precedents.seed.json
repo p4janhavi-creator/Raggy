@@ -1,0 +1,1145 @@
+{
+  "_readme": "Production seed records. The six original records are retained unchanged. The 43 appended records were imported from data/precedents_to_verify.csv where checked=yes. Evidence levels describe the supplied source type: reported_results, reference_implementation, or self_described. A checked=yes flag records the supplied audit status; it is not an independent guarantee of clinical, production, or benchmark validity. Unknown component attributes are intentionally left unspecified.",
+  "precedents": [
+    {
+      "title": "AutoRAG paper: best pipeline found on arXiv-paper QA (ARAGOG)",
+      "use_case": "Greedy node-by-node search over RAG modules on 423 AI/LLM arXiv papers, evaluated on 107 GPT-4-generated, human-reviewed QA pairs. Reports the best module chosen at each stage and the final pipeline's generation scores.",
+      "data_type": "pdf_docs",
+      "scale": "small",
+      "latency_need": "batch",
+      "budget_tier": "low",
+      "hosting": "cloud",
+      "components": {
+        "chunker": "fixed_size",
+        "embedder": "openai-text-embedding-3-large",
+        "retriever": "hybrid",
+        "reranker": "flagembedding-llm-reranker",
+        "llm": "gpt-3.5-turbo"
+      },
+      "results": {
+        "evidence_level": "reported_results",
+        "chunking": "512 tokens, 50 overlap (single setting tested)",
+        "retriever_choice": "Hybrid DBSF (weights 0.7/0.3), Ragas context precision@10 = 0.696401 vs VectorDB alone 0.522239 and BM25 alone 0.649015",
+        "reranker_choice": "FlagEmbedding LLM reranker, Ragas context precision@5 = 0.838253 vs no reranker 0.770846",
+        "final_pipeline_generation": {
+          "METEOR": 0.3246,
+          "ROUGE": 0.3054,
+          "SemScore": 0.9186,
+          "G-Eval": 3.8037
+        },
+        "note": "Query expansion (HyDE, decomposition) scored lower than pass-through here"
+      },
+      "source_url": "https://arxiv.org/abs/2410.20878",
+      "source_type": "paper",
+      "_inferred": [
+        "scale (423 papers -> small)",
+        "latency_need (offline evaluation, not a latency study)",
+        "budget_tier (uses paid OpenAI APIs)",
+        "hosting"
+      ],
+      "_not_stated_in_source_summary": [
+        "vector store",
+        "chunker type name (fixed 512/50 treated as fixed_size)"
+      ],
+      "_note": "Retriever fusion is DBSF, not the RRF described in the catalog's `hybrid` entry. Same family, different merge."
+    },
+    {
+      "title": "Anthropic Contextual Retrieval: contextual embeddings + BM25 + reranking",
+      "use_case": "Retrieval pipeline that prepends LLM-written context to each chunk before embedding and BM25 indexing, then reranks. Evaluated across codebases, fiction, arXiv papers and science papers using top-20 retrieval failure rate.",
+      "data_type": "mixed",
+      "scale": "medium",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "cloud",
+      "components": {
+        "chunker": "contextual_chunks",
+        "embedder": "gemini-text-embedding-004",
+        "retriever": "hybrid",
+        "reranker": "cohere-rerank"
+      },
+      "results": {
+        "evidence_level": "reported_results",
+        "metric": "top-20 chunk retrieval failure rate, baseline 5.7%",
+        "contextual_embeddings": "3.7% (35% reduction)",
+        "plus_contextual_bm25": "2.9% (49% reduction)",
+        "plus_reranking": "1.9% (67% reduction)",
+        "retrieval_setup": "top 150 chunks retrieved, reranked to top 20",
+        "context_generation_llm": "Claude 3 Haiku",
+        "alternative_embedder": "Voyage embeddings performed comparably to Gemini",
+        "ingestion_cost_example": "$1.02 per million document tokens under the post's stated assumptions"
+      },
+      "source_url": "https://www.anthropic.com/news/contextual-retrieval",
+      "source_type": "blog",
+      "_inferred": [
+        "scale",
+        "latency_need",
+        "budget_tier",
+        "hosting"
+      ],
+      "_not_stated_in_source_summary": [
+        "answer-generation LLM (omitted)",
+        "vector store",
+        "exact chunk size used in experiments"
+      ],
+      "_note": "The post says Gemini and Voyage were the most effective embedders; I picked Gemini because it is in the averaged graphs. Check whether you would rather record Voyage and add it to the catalog."
+    },
+    {
+      "title": "Supabase reference implementation: hybrid search in Postgres (pgvector + tsvector)",
+      "use_case": "Documentation example of hybrid search inside Postgres: keyword search with tsvector and a GIN index, semantic search with a 512-dimension pgvector column and HNSW index, merged by reciprocal rank fusion. A reference implementation, not a reported deployment.",
+      "data_type": "mixed",
+      "scale": "medium",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "cloud",
+      "components": {
+        "embedder": "openai-text-embedding-3-large",
+        "vector_store": "pgvector",
+        "retriever": "hybrid"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "embedding_dimensions_used": 512,
+        "fusion": "RRF, rrf_k default 50, full_text_weight and semantic_weight default 1",
+        "index": "HNSW on the vector column, GIN on the tsvector column",
+        "note": "The guide gives no benchmarks, record counts or latency figures"
+      },
+      "source_url": "https://supabase.com/docs/guides/ai/hybrid-search",
+      "source_type": "docs",
+      "_inferred": [
+        "data_type",
+        "scale",
+        "latency_need",
+        "budget_tier",
+        "hosting"
+      ],
+      "_note": "Weakest evidence of the three: no outcomes reported. Keep it only if you accept 'recommended reference implementation' as a precedent type. It matters for your rules: text-embedding-3-large is 3072-d, over pgvector's 2000-d index limit, and this guide shortens it to 512, so the dim rule would wrongly block it."
+    },
+    {
+      "title": "askme (GitHub): local-first hybrid RAG with bge-m3, Weaviate and bge-reranker",
+      "use_case": "Open-source hybrid RAG system with reranking and an evaluation framework. Combines BM25/sparse and dense retrieval, fuses with RRF by default, reranks with a local cross-encoder, and generates through Ollama or an OpenAI-compatible API. Runs locally by default with Docker Compose.",
+      "data_type": "mixed",
+      "scale": "medium",
+      "latency_need": "interactive",
+      "budget_tier": "free",
+      "hosting": "local",
+      "components": {
+        "embedder": "bge-m3",
+        "vector_store": "weaviate",
+        "retriever": "hybrid",
+        "reranker": "bge-reranker-v2-m3"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "stated_targets": "P95 under 1500 ms retrieval, under 1800 ms with reranking; about 50k documents per node",
+        "fusion": "RRF default; alpha, relative score and ranked also supported",
+        "candidates": "50 initial candidates in config, final top-8 after reranking",
+        "alternative_vector_stores": "Milvus 2.5+ and Qdrant supported",
+        "evidence_note": "design targets only, no benchmark results reported"
+      },
+      "source_url": "https://github.com/deadjoe/askme",
+      "source_type": "repo",
+      "_inferred": [
+        "data_type",
+        "latency_need (derived from the stated P95 targets)",
+        "budget_tier (local-only by default)"
+      ],
+      "_not_stated_in_source_summary": [
+        "chunking approach",
+        "a single fixed LLM (it is configurable)"
+      ],
+      "_note": "The README is inconsistent about the reranker name (bge-reranker-v2.5 in one place, v2-m3 elsewhere). I used v2-m3, which appears in the config sections. Check the repo. Targets are not measured results."
+    },
+    {
+      "title": "rawrag (GitHub): fully local RAG over personal notes with Qdrant and Ollama",
+      "use_case": "Local RAG for querying personal markdown notes with local LLMs, with no cloud services. Dense retrieval in Qdrant, then deduplication, cross-encoder reranking, MMR diversity, neighbor-chunk fetching and lost-in-the-middle reordering. Answers stream through Ollama via FastAPI.",
+      "data_type": "mixed",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "free",
+      "hosting": "local",
+      "components": {
+        "embedder": "bge-m3",
+        "vector_store": "qdrant",
+        "retriever": "dense",
+        "reranker": "bge-reranker-v2-m3",
+        "llm": "qwen3-9b-ollama"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "retrieval_pipeline": "dense top 20 -> dedupe -> rerank -> MMR (lambda 0.7, top 5) -> neighbor chunks -> reorder",
+        "embedding_serving": "bge-m3 via Ollama",
+        "evidence_note": "none reported"
+      },
+      "source_url": "https://github.com/krllstdn/rag",
+      "source_type": "repo",
+      "_inferred": [
+        "data_type (markdown notes, mapped to mixed)",
+        "scale (personal notes -> small)",
+        "latency_need",
+        "llm mapping (README names a Qwen3 9B variant; I used the catalog's generic Qwen3 9B entry)"
+      ],
+      "_not_stated_in_source_summary": [
+        "chunk size or strategy",
+        "any benchmark"
+      ],
+      "_note": "Closest match to your zero-cost, local-first constraint, but a one-person hobby repo with no outcomes. Treat as a 'reference stack', not validated evidence."
+    },
+    {
+      "title": "Thomson Reuters Labs: RAG for customer support with Milvus and GPT-4",
+      "use_case": "RAG assistant that helps support agents resolve customer issues. Knowledge base articles are chunked, embedded with a sentence transformer and stored in Milvus; retrieved context is sent to GPT-4. The post shows one qualitative comparison where the RAG answer matched the product's resolution steps and the non-RAG answer was less accurate.",
+      "data_type": "web_pages",
+      "scale": "large",
+      "latency_need": "interactive",
+      "budget_tier": "enterprise",
+      "hosting": "cloud",
+      "components": {
+        "embedder": "all-MiniLM-L6-v2",
+        "vector_store": "milvus",
+        "retriever": "dense",
+        "llm": "gpt-4"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "claim": "the post concludes RAG reduces resolution times but gives no figure",
+        "evidence_note": "qualitative only, no numbers"
+      },
+      "source_url": "https://medium.com/tr-labs-ml-engineering-blog/better-customer-support-using-retrieval-augmented-generation-rag-at-thomson-reuters-4d140a6044c3",
+      "source_type": "blog",
+      "_inferred": [
+        "data_type",
+        "scale (post cites hundreds of thousands of KB articles as the agents' problem, not as the indexed size)",
+        "latency_need",
+        "budget_tier",
+        "hosting"
+      ],
+      "_not_stated_in_source_summary": [
+        "chunk size or method",
+        "reranker",
+        "latency figures"
+      ],
+      "_note": "CONFLICT TO CHECK: an Evidently AI roundup describing this same post says the vector DB and the model are unnamed, while my read of the post names Milvus, all-MiniLM-L6-v2 and GPT-4. Open the post and confirm before using this entry. Also note all-MiniLM-L6-v2 has a 256-token input limit in the catalog, so the chunk size matters here."
+    },
+    {
+      "title": "Milvus + LangChain web-page RAG tutorial",
+      "use_case": "Milvus documentation v3.0.x (accessed 2026-11-13). Builds a question-answering chain over two public technical articles loaded with LangChain WebBaseLoader. RecursiveCharacterTextSplitter creates 2,000-character chunks with 200-character overlap; Milvus Lite stores vectors and GPT-3.5-Turbo generates answers.",
+      "data_type": "web_pages",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "hybrid",
+      "components": {
+        "chunker": "recursive_character",
+        "vector_store": "milvus",
+        "retriever": "dense",
+        "llm": "gpt-3.5-turbo"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://milvus.io/docs/integrate_with_langchain.md",
+      "source_type": "docs"
+    },
+    {
+      "title": "Apify website crawler + Milvus + OpenAI RAG",
+      "use_case": "Milvus documentation v3.0.x (accessed 2026-11-13). Crawls up to ten website pages, converts the extracted content to text, and sends it through the Apify Milvus integration for indexing. The retrieval chain uses OpenAI text-embedding-3-small, Milvus, and GPT-4o-mini to answer questions about the crawled pages.",
+      "data_type": "web_pages",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "cloud",
+      "components": {
+        "embedder": "openai-text-embedding-3-small",
+        "vector_store": "milvus",
+        "retriever": "dense",
+        "llm": "gpt-4o-mini"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://milvus.io/docs/apify_milvus_rag.md",
+      "source_type": "docs"
+    },
+    {
+      "title": "Milvus FAQ RAG with OpenAI embeddings",
+      "use_case": "Milvus documentation v3.0.x (accessed 2026-11-13). Indexes the Milvus documentation FAQ Markdown files as a question-answering knowledge base, splitting content at Markdown heading markers. OpenAI text-embedding-3-small creates vectors, local Milvus Lite stores them, and GPT-3.5-Turbo generates answers; the tutorial does not state the number of source files.",
+      "data_type": "web_pages",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "hybrid",
+      "components": {
+        "embedder": "openai-text-embedding-3-small",
+        "vector_store": "milvus",
+        "retriever": "dense",
+        "llm": "gpt-3.5-turbo"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://milvus.io/docs/build-rag-with-milvus.md",
+      "source_type": "docs"
+    },
+    {
+      "title": "Milvus Graph RAG with OpenAI + graph relations",
+      "use_case": "Milvus documentation v3.0.x (accessed 2026-11-13). Demonstrates multi-way retrieval over a four-passage sample about the Bernoulli family and Leonhard Euler. It uses text-embedding-3-small with Milvus collections for passages, entities and relations, GPT-4o for response generation, and graph-style entity/relation expansion; the tutorial also documents an optional Zilliz Cloud deployment.",
+      "data_type": "mixed",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "hybrid",
+      "components": {
+        "embedder": "openai-text-embedding-3-small",
+        "vector_store": "milvus",
+        "retriever": "dense",
+        "llm": "gpt-4o"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://milvus.io/docs/graph_rag_with_milvus.md",
+      "source_type": "docs"
+    },
+    {
+      "title": "Milvus multimodal RAG with Visualized BGE and GPT-4o",
+      "use_case": "Milvus documentation v3.0.x (accessed 2026-11-13). Builds an image-search assistant over approximately 900 Amazon Reviews 2023 product images. Visualized BGE encodes images and text, local Milvus Lite retrieves the nearest images, and GPT-4o reranks the candidates and provides an explanation for the selected image.",
+      "data_type": "mixed",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "hybrid",
+      "components": {
+        "embedder": "visualized-bge-base-en-v1.5",
+        "vector_store": "milvus",
+        "retriever": "dense",
+        "reranker": "gpt-4o",
+        "llm": "gpt-4o"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://milvus.io/docs/multimodal_rag_with_milvus.md",
+      "source_type": "docs"
+    },
+    {
+      "title": "Qdrant Discord documentation bot with CAMEL-AI",
+      "use_case": "Qdrant documentation tutorial (accessed 2026-11-13). Builds a Discord chatbot that indexes Qdrant documentation and answers user questions from retrieved passages. CAMEL-AI uses OpenAI text-embedding-3-large with Qdrant Cloud, and GPT-4o-mini generates responses. The source does not give the number of indexed pages; the small profile reflects the bounded documentation corpus in the tutorial.",
+      "data_type": "web_pages",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "cloud",
+      "components": {
+        "embedder": "openai-text-embedding-3-large",
+        "vector_store": "qdrant",
+        "retriever": "dense",
+        "llm": "gpt-4o-mini"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://qdrant.tech/documentation/tutorials-build-essentials/agentic-rag-camelai-discord/",
+      "source_type": "docs"
+    },
+    {
+      "title": "Qdrant 5-minute RAG with DeepSeek",
+      "use_case": "Qdrant documentation tutorial (accessed 2026-11-13). Builds a small question-answering knowledge base from short technical fact snippets and sends retrieved facts to DeepSeek Chat for answer generation. The page prose names BGE-base-en-v1.5 while its code config names BAAI/bge-small-en-v1.5, so the embedder field is intentionally blank. The tutorial does not state a record count; the small profile reflects its short fact-snippet knowledge base.",
+      "data_type": "mixed",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "hybrid",
+      "components": {
+        "vector_store": "qdrant",
+        "retriever": "dense",
+        "llm": "deepseek-chat"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://qdrant.tech/documentation/tutorials-build-essentials/rag-deepseek/",
+      "source_type": "docs"
+    },
+    {
+      "title": "Qdrant medical literature chatbot with DSPy and ColBERT",
+      "use_case": "Qdrant documentation tutorial (accessed 2026-11-13). Uses MIRIAD medical-literature passage records with publication-year and specialty metadata to ground answers in retrieved evidence. BAAI/bge-small-en provides dense vectors, Qdrant Cloud stores passages, and ColBERT v2 multivectors rerank results; the source does not specify the original file format or final LLM ID.",
+      "data_type": "mixed",
+      "scale": "large",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "hybrid",
+      "components": {
+        "embedder": "bge-small-en",
+        "vector_store": "qdrant",
+        "retriever": "dense",
+        "reranker": "colbertv2"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://qdrant.tech/documentation/examples/qdrant-dspy-medicalbot/",
+      "source_type": "docs"
+    },
+    {
+      "title": "Private learning chatbot with Haystack + Qdrant (Red Hat content)",
+      "use_case": "Qdrant documentation tutorial (accessed 2026-11-13). Builds a private chatbot over Red Hat Interactive Learning Portal course pages; the example indexes 381 documents. Haystack parses the HTML, sentence-based splitting creates five-sentence chunks with two-sentence overlap, BAAI/bge-base-en-v1.5 embeds them, Qdrant Hybrid Cloud stores vectors on OpenShift, and a self-hosted Mistral-7B-Instruct-v0.1 endpoint generates answers.",
+      "data_type": "web_pages",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "enterprise",
+      "hosting": "local",
+      "components": {
+        "chunker": "sentence_chunks",
+        "embedder": "bge-base-en-v1.5",
+        "vector_store": "qdrant",
+        "retriever": "dense",
+        "llm": "mistral-7b-instruct-v0.1"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://qdrant.tech/documentation/examples/rag-chatbot-red-hat-openshift-haystack/",
+      "source_type": "docs"
+    },
+    {
+      "title": "Qdrant customer-support FAQ RAG with Cohere + Airbyte",
+      "use_case": "Qdrant documentation tutorial (accessed 2026-11-13). Builds a customer-support question-answering system over an Excel FAQ sheet that is incrementally loaded with Airbyte. Cohere embed-multilingual-v3.0 creates vectors, Qdrant Hybrid Cloud stores and retrieves them, and Cohere Command-R generates answers through a RAG connector. The source does not report the FAQ row count; the small profile reflects the single-sheet example.",
+      "data_type": "tabular",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "enterprise",
+      "hosting": "cloud",
+      "components": {
+        "embedder": "cohere-embed-multilingual-v3",
+        "vector_store": "qdrant",
+        "retriever": "dense",
+        "llm": "cohere-command-r"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://qdrant.tech/documentation/examples/rag-customer-support-cohere-airbyte-aws/",
+      "source_type": "docs"
+    },
+    {
+      "title": "Qdrant hybrid RAG for product PDF manuals",
+      "use_case": "Qdrant documentation tutorial (accessed 2026-11-13). Builds a support chatbot over three household-appliance PDF manuals. LlamaParse extracts text and document structure, Jina embeddings v2 base English encodes chunks, Qdrant stores dense and sparse vectors for hybrid retrieval, and a Hugging Face Inference API serves Mixtral-8x7B-Instruct-v0.1.",
+      "data_type": "pdf_docs",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "cloud",
+      "components": {
+        "embedder": "jina-embeddings-v2-base-en",
+        "vector_store": "qdrant",
+        "retriever": "hybrid",
+        "llm": "mixtral-8x7b-instruct-v0.1"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://qdrant.tech/documentation/examples/hybrid-search-llamaindex-jinaai/",
+      "source_type": "docs"
+    },
+    {
+      "title": "Qdrant contract-management RAG with Aleph Alpha",
+      "use_case": "Qdrant documentation tutorial (accessed 2026-11-13). Builds a region-specific contract search and question-answering system over PDF and DOCX agreements. UnstructuredFileLoader extracts content, RecursiveCharacterTextSplitter creates 500-character chunks with 100-character overlap, Aleph Alpha luminous-base embeds the text, Qdrant applies role-based filters, and luminous-extended-control generates answers. The source does not state the number of indexed contracts; the small profile reflects the tutorial-sized agreement corpus.",
+      "data_type": "mixed",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "enterprise",
+      "hosting": "cloud",
+      "components": {
+        "chunker": "recursive_character",
+        "embedder": "aleph-alpha-luminous-base",
+        "vector_store": "qdrant",
+        "retriever": "dense",
+        "llm": "aleph-alpha-luminous-extended-control"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://qdrant.tech/documentation/examples/rag-contract-management-stackit-aleph-alpha/",
+      "source_type": "docs"
+    },
+    {
+      "title": "Oracle Cloud employee-onboarding RAG with Cohere + Qdrant",
+      "use_case": "Qdrant documentation tutorial (accessed 2026-11-13). The worked example indexes an Oracle Cloud Free Tier FAQ webpage for an employee-onboarding RAG scenario. RecursiveCharacterTextSplitter creates 300-character chunks with 100-character overlap, OCI Generative AI supplies Cohere embed-english-v3.0 and Cohere Command, and Qdrant stores and retrieves the chunks.",
+      "data_type": "web_pages",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "enterprise",
+      "hosting": "cloud",
+      "components": {
+        "chunker": "recursive_character",
+        "embedder": "cohere-embed-english-v3",
+        "vector_store": "qdrant",
+        "retriever": "dense",
+        "llm": "cohere-command"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://qdrant.tech/documentation/examples/natural-language-search-oracle-cloud-infrastructure-cohere-langchain/",
+      "source_type": "docs"
+    },
+    {
+      "title": "Qdrant private information-extraction RAG with DSPy + Gemma",
+      "use_case": "Qdrant documentation tutorial (accessed 2026-11-13). Builds a structured event-extraction pipeline over a small list of textual event descriptions containing names, locations and dates. FastEmbed generates vectors, Qdrant Hybrid Cloud retrieves relevant records, DSPy defines the extraction signature, and Gemma 2B runs through Ollama on a Vultr Kubernetes cluster. The source does not report the number of event records; the small profile reflects the short example list.",
+      "data_type": "mixed",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "cloud",
+      "components": {
+        "embedder": "bge-small-en",
+        "vector_store": "qdrant",
+        "retriever": "dense",
+        "llm": "gemma-2b-ollama"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://qdrant.tech/documentation/examples/rag-chatbot-vultr-dspy-ollama/",
+      "source_type": "docs"
+    },
+    {
+      "title": "Qdrant blog-reading chatbot with GPT-4o",
+      "use_case": "Qdrant documentation tutorial (accessed 2026-11-13). Builds a chatbot that answers questions about public blog articles. LangChain loads web pages and splits them with RecursiveCharacterTextSplitter (1,000 characters, 200 overlap), Qdrant Hybrid Cloud stores vectors, and GPT-4o generates answers; the source does not name the exact OpenAI embedding model. The source does not state the number of indexed posts; the small profile reflects the tutorial-sized blog collection.",
+      "data_type": "web_pages",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "cloud",
+      "components": {
+        "chunker": "recursive_character",
+        "vector_store": "qdrant",
+        "retriever": "dense",
+        "llm": "gpt-4o"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://qdrant.tech/documentation/examples/rag-chatbot-scaleway/",
+      "source_type": "docs"
+    },
+    {
+      "title": "Qdrant GraphRAG with Neo4j and OpenAI",
+      "use_case": "Qdrant documentation tutorial (accessed 2026-11-13). Combines semantic retrieval with graph context for multi-hop questions over text records. OpenAI text-embedding-3-small creates vectors stored in Qdrant, Neo4j stores extracted entities and relationships, and GPT-4o-2024-08-06 extracts graph relationships and generates responses through a Qdrant-Neo4j retriever.",
+      "data_type": "mixed",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "cloud",
+      "components": {
+        "embedder": "openai-text-embedding-3-small",
+        "vector_store": "qdrant",
+        "retriever": "dense",
+        "llm": "gpt-4o-2024-08-06"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://qdrant.tech/documentation/examples/graphrag-qdrant-neo4j/",
+      "source_type": "docs"
+    },
+    {
+      "title": "Cohere RAG connector backed by Qdrant",
+      "use_case": "Qdrant documentation tutorial (accessed 2026-11-13). Builds a personal engineering-notes assistant that exposes a Qdrant collection through a FastAPI search endpoint. Cohere embed-multilingual-v3.0 embeds note text and queries, Qdrant Cloud retrieves the top two matching notes, and Cohere Command-R consumes the connector to generate responses with citations. The notes count is not stated; the small profile reflects a personal engineering-notes collection.",
+      "data_type": "mixed",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "cloud",
+      "components": {
+        "embedder": "cohere-embed-multilingual-v3",
+        "vector_store": "qdrant",
+        "retriever": "dense",
+        "llm": "cohere-command-r"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://qdrant.tech/documentation/examples/cohere-rag-connector/",
+      "source_type": "docs"
+    },
+    {
+      "title": "DITTO local WhatsApp-chat RAG digital twin",
+      "use_case": "GitHub main-branch README/docs accessed 2026-11-13. Parses an exported WhatsApp chat, builds a speaker profile and stores conversation-context memories for persona-grounded question answering. The README names Ollama llama3.1:8b for generation, nomic-embed-text for embeddings, and a local ChromaDB collection; no chunking algorithm is specified. The source does not state the message count; the small profile reflects a single personal chat export.",
+      "data_type": "chat_logs",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "free",
+      "hosting": "local",
+      "components": {
+        "embedder": "nomic-embed-text",
+        "vector_store": "chroma",
+        "retriever": "dense",
+        "llm": "llama3.1-8b-ollama"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://github.com/sansalgo/ditto",
+      "source_type": "repo"
+    },
+    {
+      "title": "Customer Support Agent RAG with Chroma + Ollama embeddings",
+      "use_case": "GitHub main-branch README/docs accessed 2026-11-13. Builds a conversational support assistant over a JSON dataset of service Q&A pairs, with history-aware retrieval for follow-up questions. Ollama mxbai-embed-large creates local embeddings, ChromaDB stores vectors, and OpenAI GPT-4-mini generates answers; embeddings and vector search stay local while generation uses a hosted API. The source does not report the number of Q&A records; the small profile reflects the project-sized JSON knowledge base.",
+      "data_type": "tabular",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "hybrid",
+      "components": {
+        "embedder": "mxbai-embed-large",
+        "vector_store": "chroma",
+        "retriever": "dense",
+        "llm": "gpt-4-mini"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://github.com/prakashngit/Customer-Support-Agent",
+      "source_type": "repo"
+    },
+    {
+      "title": "CodeQA Assistant over GitHub repositories",
+      "use_case": "GitHub main-branch README/docs accessed 2026-11-13. Lets users query public GitHub codebases across Python, C++, JavaScript, notebooks and documentation. LangChain loads repository files, RecursiveCharacterTextSplitter or language-aware splitters create chunks, Hugging Face sentence-transformers/all-MiniLM-L6-v2 embeds them into ChromaDB, and DeepSeek-R1-0528 via Hugging Face generates answers. The repository size is not reported; the small profile reflects a single-repository query workflow.",
+      "data_type": "code",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "hybrid",
+      "components": {
+        "chunker": "recursive_character",
+        "embedder": "all-MiniLM-L6-v2",
+        "vector_store": "chroma",
+        "retriever": "dense",
+        "llm": "deepseek-r1-0528-hf"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://github.com/FassihShah/CodeQA-Assistant",
+      "source_type": "repo"
+    },
+    {
+      "title": "Security Co-Pilot local RAG over cybersecurity policies",
+      "use_case": "GitHub release v1.0.0 (2026-02-15), README accessed 2026-11-13. Provides a local-first assistant over four cybersecurity-policy PDFs, including NIST CSF 2.0, NIST SP 800-61r3 and OWASP Top 10 for LLM Applications 2025. RecursiveCharacterTextSplitter chunks the PDFs, all-MiniLM-L6-v2 embeds them into ChromaDB, and Ollama llama3.1:8b generates citation-aware answers using MMR retrieval.",
+      "data_type": "pdf_docs",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "free",
+      "hosting": "local",
+      "components": {
+        "chunker": "recursive_character",
+        "embedder": "all-MiniLM-L6-v2",
+        "vector_store": "chroma",
+        "retriever": "dense",
+        "llm": "llama3.1-8b-ollama"
+      },
+      "results": {
+        "evidence_level": "reported_results",
+        "source_check_status": "checked_yes_in_supplied_csv",
+        "reported_results": "Deterministic local evaluation on the repository’s four-PDF cybersecurity-policy corpus using llama3.1:8b: average citation coverage = 73.33% at k=10 vs 66.67% at k=8; average weighted overlap = 0.7204 at k=10 vs 0.6300 at k=8; average overlap = 0.7296 at k=10 vs 0.6437 at k=8. The README cautions that overlap metrics are grounding proxies, not factual-accuracy measures."
+      },
+      "source_url": "https://github.com/fardinhossain007/security-co-pilot-RAG",
+      "source_type": "repo"
+    },
+    {
+      "title": "Docling RAG over PDFs with Chroma and Llama 3.1",
+      "use_case": "GitHub main-branch README/docs accessed 2026-11-13. Converts PDF files to structured Markdown with Docling, then chunks text with overlap and embeds it using sentence-transformers/all-MiniLM-L6-v2. ChromaDB stores the vectors, and the advanced chatbot uses Ollama llama3.1:8b; the README states that a cross-encoder reranks candidates but does not name its model. The source does not give the PDF count; the small profile reflects the local example folder.",
+      "data_type": "pdf_docs",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "free",
+      "hosting": "local",
+      "components": {
+        "embedder": "all-MiniLM-L6-v2",
+        "vector_store": "chroma",
+        "retriever": "dense",
+        "llm": "llama3.1-8b-ollama"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://github.com/ibranibeny/docling-rag",
+      "source_type": "repo"
+    },
+    {
+      "title": "RAGLight configurable local RAG pipeline",
+      "use_case": "GitHub main-branch README accessed 2026-11-13. Documents a configurable RAG library for local documents and GitHub sources, with a REST API and chat interface. The selected README builder configuration uses all-MiniLM-L6-v2 embeddings, Chroma persistence and Ollama llama3.1:8b; the repository also documents hybrid retrieval and conversation history. The indexed-document count is not stated; the small profile reflects a local/team-sized document collection.",
+      "data_type": "mixed",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "free",
+      "hosting": "local",
+      "components": {
+        "embedder": "all-MiniLM-L6-v2",
+        "vector_store": "chroma",
+        "retriever": "hybrid",
+        "llm": "llama3.1-8b-ollama"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://github.com/Bessouat40/RAGLight",
+      "source_type": "repo"
+    },
+    {
+      "title": "Local RAG personal knowledge base with Chroma + Ollama",
+      "use_case": "GitHub main-branch README accessed 2026-11-13. Indexes personal notes, PDFs and Markdown files for local question answering. SentenceTransformers all-MiniLM-L6-v2 creates embeddings, ChromaDB persists vectors, and Ollama llama3 generates answers; the README describes BM25 plus dense retrieval merged with reciprocal rank fusion and streaming responses. The file count is not stated; the small profile reflects a personal knowledge base rather than an enterprise corpus.",
+      "data_type": "mixed",
+      "scale": "small",
+      "latency_need": "realtime",
+      "budget_tier": "free",
+      "hosting": "local",
+      "components": {
+        "embedder": "all-MiniLM-L6-v2",
+        "vector_store": "chroma",
+        "retriever": "hybrid",
+        "llm": "llama3-ollama"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://github.com/cplegendre/rag-knowledge-base",
+      "source_type": "repo"
+    },
+    {
+      "title": "Code RAG with LanceDB, FastEmbed and Gemini",
+      "use_case": "GitHub main-branch README accessed 2026-11-13. Indexes sibling Rust, Python, TypeScript and Go repositories for code questions. Tree-sitter extracts function- and class-level AST chunks and call-graph relationships, FastEmbed BGE-small vectors are stored in LanceDB, retrieval combines BM25 and dense search, and a Google Gemini API model generates answers; the README names an ONNX MS-MARCO MiniLM cross-encoder reranker. The source does not give a file or line count; the small profile reflects the sibling-repository project corpus.",
+      "data_type": "code",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "hybrid",
+      "components": {
+        "chunker": "ast_code_chunks",
+        "embedder": "bge-small",
+        "vector_store": "lancedb",
+        "retriever": "hybrid",
+        "reranker": "ms-marco-minilm-l-6-v2",
+        "llm": "gemini-api-unspecified"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://github.com/paulxiep/code-rag",
+      "source_type": "repo"
+    },
+    {
+      "title": "Weaviate generative RAG over the Pro Git chapter",
+      "use_case": "Weaviate starter guide accessed 2026-11-13. Builds a question-answering example over the introductory Pro Git chapter, loaded from a public raw-text URL and split into 150-word chunks with 25-word overlap. Weaviate stores vectors and the OpenAI generative module uses GPT-3.5-Turbo; the source does not specify the exact embedding model.",
+      "data_type": "web_pages",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "cloud",
+      "components": {
+        "chunker": "fixed_size",
+        "vector_store": "weaviate",
+        "retriever": "dense",
+        "llm": "gpt-3.5-turbo"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://docs.weaviate.io/weaviate/starter-guides/generative",
+      "source_type": "docs"
+    },
+    {
+      "title": "Weaviate Embedding Service RAG over Jeopardy data",
+      "use_case": "Weaviate recipe accessed 2026-11-13. Builds generative hybrid search over a 1,000-object Jeopardy dataset, using questions as searchable text and answers/categories as metadata. The Weaviate Embedding Service uses Snowflake arctic-embed-l-v2.0 and OpenAI GPT-4o-mini generates grounded answers.",
+      "data_type": "tabular",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "cloud",
+      "components": {
+        "embedder": "snowflake-arctic-embed-l-v2.0",
+        "vector_store": "weaviate",
+        "retriever": "hybrid",
+        "llm": "gpt-4o-mini"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://docs.weaviate.io/weaviate/recipes/weaviate_embeddings_service",
+      "source_type": "docs"
+    },
+    {
+      "title": "Weaviate multi-vector RAG over research-paper PDFs",
+      "use_case": "Weaviate recipe accessed 2026-11-13. Demonstrates page-level multimodal retrieval over a corpus of research-paper PDFs, representing page images with ColQwen2-v1.0 multi-vectors and using Qwen2.5-VL-3B-Instruct to answer questions from retrieved pages. The worked configuration runs Weaviate and the open models locally; the recipe reports 399 page objects in its example corpus.",
+      "data_type": "pdf_docs",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "local",
+      "components": {
+        "embedder": "colqwen2-v1.0",
+        "vector_store": "weaviate",
+        "retriever": "dense",
+        "llm": "qwen2.5-vl-3b-instruct"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://docs.weaviate.io/weaviate/recipes/multi-vector-colipali-rag",
+      "source_type": "docs"
+    },
+    {
+      "title": "Weaviate RAG with NVIDIA NeMo Retriever + Nemotron",
+      "use_case": "Weaviate recipe accessed 2026-11-13. Indexes a local collection of Weaviate blog Markdown pages, splitting text into sentence groups before embedding. NVIDIA nv-embed-v1 creates vectors, Weaviate Cloud stores them, and NVIDIA Llama 3.1 Nemotron 51B Instruct generates answers through NVIDIA NIM. The source does not state the number of blog pages; the small profile reflects the recipe’s local content collection.",
+      "data_type": "web_pages",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "cloud",
+      "components": {
+        "chunker": "sentence_chunks",
+        "embedder": "nvidia-nv-embed-v1",
+        "vector_store": "weaviate",
+        "retriever": "dense",
+        "llm": "nvidia-llama-3.1-nemotron-51b-instruct"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://docs.weaviate.io/weaviate/recipes/rag_llama_3.1_nemotron_51b_instruct",
+      "source_type": "docs"
+    },
+    {
+      "title": "Weaviate RAG with AWS Bedrock Titan Text Express",
+      "use_case": "Weaviate recipe accessed 2026-11-13. Builds generative search over a small Jeopardy question-and-answer dataset, using Cohere embed-english-v3.0 through Amazon Bedrock for embeddings and Amazon Titan Text Express v1 for generation. The example stores vectors in a local Weaviate instance while model calls run through AWS Bedrock. The source does not give the number of Jeopardy records; the small profile reflects the recipe’s sample dataset.",
+      "data_type": "tabular",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "hybrid",
+      "components": {
+        "embedder": "cohere-embed-english-v3",
+        "vector_store": "weaviate",
+        "retriever": "dense",
+        "llm": "amazon-titan-text-express-v1"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://docs.weaviate.io/weaviate/recipes/rag_titan-text-express-v1_bedrock",
+      "source_type": "docs"
+    },
+    {
+      "title": "PDF AI Assistant with PostgreSQL pgvector + GPT-4o",
+      "use_case": "GitHub master-branch README accessed 2026-11-13. Provides a command-line assistant that parses multiple PDFs page by page with PyMuPDF, embeds each page using OpenAI text-embedding-3-small, and stores vectors in PostgreSQL with pgvector. Cosine-similarity retrieval supplies context to GPT-4o, which streams answers. The README does not state the number of PDFs; the small profile reflects a user-provided document collection.",
+      "data_type": "pdf_docs",
+      "scale": "small",
+      "latency_need": "realtime",
+      "budget_tier": "low",
+      "hosting": "hybrid",
+      "components": {
+        "embedder": "openai-text-embedding-3-small",
+        "vector_store": "pgvector",
+        "retriever": "dense",
+        "llm": "gpt-4o"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://github.com/UMCEKO/rag-shenanigans",
+      "source_type": "repo"
+    },
+    {
+      "title": "Agentic RAG with Qdrant, Qwen3 embeddings and Gemini 2.5 Flash",
+      "use_case": "GitHub main-branch README accessed 2026-11-13. The Quick Start configuration uses Qdrant Cloud, the default Qwen3-Embedding-0.6B embedder, hybrid retrieval with HyDE, and Gemini 2.5 Flash for generation. The repository also documents an eight-paper PDF test corpus, but its published benchmark uses a separate Qwen3-plus-ColBERT configuration, so no benchmark figures are attached to this row.",
+      "data_type": "pdf_docs",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "hybrid",
+      "components": {
+        "embedder": "qwen3-embedding-0.6b",
+        "vector_store": "qdrant",
+        "retriever": "hybrid",
+        "llm": "gemini-2.5-flash"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://github.com/HeshamFS/agentic-rag",
+      "source_type": "repo"
+    },
+    {
+      "title": "Pinecone RAG hello-world with OpenAI",
+      "use_case": "GitHub main-branch README accessed 2026-11-13. Demonstrates a document Q&A pipeline over Markdown and text files, with a Pinecone backend selected from the repository’s documented local-JSON and Pinecone options. OpenAI text-embedding-3-small creates vectors, paragraph-aware chunks are stored in Pinecone, and GPT-4o-mini generates answers. The repository does not state the file count; the small profile reflects its tutorial-sized document directory.",
+      "data_type": "mixed",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "cloud",
+      "components": {
+        "chunker": "paragraph_aware",
+        "embedder": "openai-text-embedding-3-small",
+        "vector_store": "pinecone",
+        "retriever": "dense",
+        "llm": "gpt-4o-mini"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://github.com/terrytompkins/rag_hello_world_pinecone",
+      "source_type": "repo"
+    },
+    {
+      "title": "E-commerce support RAG with Pinecone and GPT-4o-mini",
+      "use_case": "GitHub main-branch README accessed 2026-11-13. Builds a customer-support assistant over six text documents covering return policies, shipping guidance and product manuals, split into 89 chunks. RecursiveCharacterTextSplitter, OpenAI text-embedding-3-small, Pinecone Serverless and GPT-4o-mini form the documented pipeline.",
+      "data_type": "mixed",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "cloud",
+      "components": {
+        "chunker": "recursive_character",
+        "embedder": "openai-text-embedding-3-small",
+        "vector_store": "pinecone",
+        "retriever": "dense",
+        "llm": "gpt-4o-mini"
+      },
+      "results": {
+        "evidence_level": "reported_results",
+        "source_check_status": "checked_yes_in_supplied_csv",
+        "reported_results": "README reports ingestion of 6 documents (~6,000 words) into 89 chunks in approximately 30–60 seconds, with query latency of approximately 1–3 seconds per query on the documented Pinecone + OpenAI stack; no retrieval-quality score is reported."
+      },
+      "source_url": "https://github.com/meetamit01/ecommerce-rag",
+      "source_type": "repo"
+    },
+    {
+      "title": "PDF metadata-extraction RAG with LangExtract + Pinecone",
+      "use_case": "GitHub main-branch README accessed 2026-11-13. Extracts structured metadata from user-provided PDF documents and uses metadata filters to narrow retrieval before answering questions. RecursiveCharacterTextSplitter, OpenAI text-embedding-3-small, Pinecone Serverless and GPT-4o-mini are named in the repository configuration; the README does not state a corpus size. The README does not state the number of PDFs; the small profile reflects a user-provided document directory rather than an enterprise corpus.",
+      "data_type": "pdf_docs",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "cloud",
+      "components": {
+        "chunker": "recursive_character",
+        "embedder": "openai-text-embedding-3-small",
+        "vector_store": "pinecone",
+        "retriever": "dense",
+        "llm": "gpt-4o-mini"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://github.com/sourangshupal/langextract-rag",
+      "source_type": "repo"
+    },
+    {
+      "title": "Enterprise EDMS RAG with Pinecone, BM25 and heuristic reranking",
+      "use_case": "GitHub main-branch README accessed 2026-11-13. Implements a multi-tenant knowledge assistant for engineering documents, ADRs, RFCs, incidents, postmortems and tickets. Section-aware chunks are embedded with OpenAI text-embedding-3-small, stored in Pinecone, fused with BM25 using reciprocal rank fusion, reranked with a five-signal heuristic scorer, and answered by GPT-4o-mini with GPT-4.1 escalation for harder queries.",
+      "data_type": "mixed",
+      "scale": "large",
+      "latency_need": "realtime",
+      "budget_tier": "enterprise",
+      "hosting": "cloud",
+      "components": {
+        "chunker": "section_aware",
+        "embedder": "openai-text-embedding-3-small",
+        "vector_store": "pinecone",
+        "retriever": "hybrid",
+        "reranker": "heuristic-reranker",
+        "llm": "gpt-4o-mini"
+      },
+      "results": {
+        "evidence_level": "reported_results",
+        "source_check_status": "checked_yes_in_supplied_csv",
+        "reported_results": "LLM-judge evaluation on 24 examples: mean groundedness = 3.5/5, answer quality = 3.0/5, citation quality = 3.5/5, abstention quality = 1.1667/5, and overall = 3.0/5; judge model is GPT-4o-mini."
+      },
+      "source_url": "https://github.com/adityasnehai/edms-rag",
+      "source_type": "repo"
+    },
+    {
+      "title": "CustomerChat IT-support RAG with Pinecone + GPT-4o-mini",
+      "use_case": "GitHub main-branch README accessed 2026-11-13. Provides an IT-support chatbot over knowledge-base article records with conversation history and sentiment metadata. OpenAI text-embedding-3-small embeds articles and queries, Pinecone retrieves the top five cosine-similar articles, and GPT-4o-mini generates contextual answers; the README does not state the article count or chunking algorithm. The article count is not reported; the small profile reflects a project-sized support knowledge base.",
+      "data_type": "mixed",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "hybrid",
+      "components": {
+        "embedder": "openai-text-embedding-3-small",
+        "vector_store": "pinecone",
+        "retriever": "dense",
+        "llm": "gpt-4o-mini"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://github.com/pratim4dasude/CustomerChat",
+      "source_type": "repo"
+    },
+    {
+      "title": "FastAPI RAG assistant with FAISS, BM25 and GPT-4o-mini",
+      "use_case": "GitHub main-branch README accessed 2026-11-13. Builds a question-answering API over PDF, TXT and Markdown files, with recursive chunking, OpenAI text-embedding-3-small, local FAISS by default, BM25 sparse retrieval and reciprocal-rank fusion. GPT-4o-mini generates streamed answers; the repository’s health example reports seven indexed documents and version 1.0.0.",
+      "data_type": "mixed",
+      "scale": "small",
+      "latency_need": "realtime",
+      "budget_tier": "low",
+      "hosting": "hybrid",
+      "components": {
+        "chunker": "recursive_character",
+        "embedder": "openai-text-embedding-3-small",
+        "vector_store": "faiss",
+        "retriever": "hybrid",
+        "llm": "gpt-4o-mini"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://github.com/ons-abderrahim/rag-ai-assistant",
+      "source_type": "repo"
+    },
+    {
+      "title": "Distributed batch RAG indexing with Docling, Ray Data and Milvus",
+      "use_case": "Red Hat Developer article dated 2026-07-28. Describes a batch indexing pipeline for large collections of complex-layout PDFs, with a notebook that queries the resulting index. Docling parses documents and its HybridChunker creates structure-aware chunks, Ray Data streams work across CPU/GPU workers, IBM Granite embeddings are served locally or through vLLM, and Milvus stores vectors; a Granite 8B KServe endpoint demonstrates RAG.",
+      "data_type": "pdf_docs",
+      "scale": "large",
+      "latency_need": "batch",
+      "budget_tier": "enterprise",
+      "hosting": "local",
+      "components": {
+        "chunker": "docling-hybrid-chunker",
+        "embedder": "ibm-granite-embedding",
+        "vector_store": "milvus",
+        "retriever": "dense",
+        "llm": "granite-8b"
+      },
+      "results": {
+        "evidence_level": "reference_implementation",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://developers.redhat.com/articles/2026/07/28/build-distributed-rag-pipeline-ray-data-openshift-ai",
+      "source_type": "blog"
+    },
+    {
+      "title": "Core Marine production RAG over offshore engineering archive",
+      "use_case": "Andros Fenollosa engineering blog dated 2026-03-23. Builds an internal chat tool for engineers over nearly a decade of offshore projects, including technical documentation, reports, regulations and OrcaFlex project files; the source archive began at 1 TB and the indexed corpus was 451 GB. LlamaIndex orchestrates a batch indexer that processes 150 files per iteration, nomic-embed-text creates vectors, ChromaDB with SQLite stores them, and Ollama llama3.2:3b generates answers; Azure Blob Storage serves original files.",
+      "data_type": "mixed",
+      "scale": "medium",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "hybrid",
+      "components": {
+        "embedder": "nomic-embed-text",
+        "vector_store": "chroma",
+        "retriever": "dense",
+        "llm": "llama3.2-3b-ollama"
+      },
+      "results": {
+        "evidence_level": "reported_results",
+        "source_check_status": "checked_yes_in_supplied_csv",
+        "reported_results": "Production report: indexed 451 GB of documents into 738,470 vectors (54 GB Chroma index); indexing processed 150 files per batch and ran for 2–3 weeks on a Hetzner VM with an NVIDIA RTX 4000 SFF Ada 20 GB GPU; reported VM cost was €184. These are operational measurements, not retrieval-quality scores."
+      },
+      "source_url": "https://en.andros.dev/blog/aa31d744/from-zero-to-a-rag-system-successes-and-failures/",
+      "source_type": "blog"
+    },
+    {
+      "title": "ChatIndex local RAG over exported WhatsApp conversations",
+      "use_case": "GitHub main-branch README accessed 2026-11-13. Indexes exported WhatsApp chat logs so a user can ask questions about past plans, decisions and messages. It splits the chat text into 800-character chunks with 100-character overlap, embeds with Ollama mxbai-embed-large, retrieves by similarity search, and generates answers with Ollama deepseek-r1:14b; the README describes this as a local prototype with one commit and no releases. The number of messages is not reported; the small profile reflects one exported personal chat history.",
+      "data_type": "chat_logs",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "free",
+      "hosting": "local",
+      "components": {
+        "chunker": "fixed_size",
+        "embedder": "mxbai-embed-large",
+        "retriever": "dense",
+        "llm": "deepseek-r1-14b-ollama"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://github.com/satyasrikar/whatsapp-ai-chat",
+      "source_type": "repo"
+    },
+    {
+      "title": "Chronicle Beta RAG over ChatGPT conversation exports",
+      "use_case": "GitHub main-branch README accessed 2026-11-13. Imports a user’s ChatGPT export and exposes semantic retrieval over the conversation history through an MCP server, allowing an external LLM client to synthesize answers from retrieved past decisions and code snippets. It uses all-MiniLM-L6-v2 embeddings and a persistent local ChromaDB vector store; answer synthesis is delegated to an external LLM client, whose model ID is not specified in the repository. The number of conversations is not reported; the small profile reflects one user’s exported ChatGPT archive.",
+      "data_type": "chat_logs",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "hybrid",
+      "components": {
+        "embedder": "all-MiniLM-L6-v2",
+        "vector_store": "chroma",
+        "retriever": "dense"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://github.com/AnirudhB-6001/chronicle_beta",
+      "source_type": "repo"
+    },
+    {
+      "title": "Codebase RAG Assistant over the Flask repository",
+      "use_case": "GitHub main-branch README accessed 2026-11-13. Indexes a Flask framework repository by parsing Python functions and classes with AST, embedding code chunks through Sentence Transformers, and storing them in ChromaDB for semantic code retrieval. Gemini generates answers grounded in retrieved code; the README reports 83 indexed files and 1,602 chunks but does not identify the exact embedding or Gemini model IDs.",
+      "data_type": "code",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "low",
+      "hosting": "hybrid",
+      "components": {
+        "chunker": "ast_code_chunks",
+        "embedder": "sentence-transformers-unspecified",
+        "vector_store": "chroma",
+        "retriever": "dense",
+        "llm": "gemini-api-unspecified"
+      },
+      "results": {
+        "evidence_level": "self_described",
+        "source_check_status": "checked_yes_in_supplied_csv"
+      },
+      "source_url": "https://github.com/Omarora06/codebase-rag-assistant",
+      "source_type": "repo"
+    }
+  ]
+}

@@ -1,0 +1,408 @@
+chunker:
+- name: fixed_size
+  description: Split text into equal-length windows with overlap. Fast and predictable,
+    ignores structure.
+  attributes:
+    default_chunk_tokens: 512
+    preserves_structure: false
+    cost_tier: free
+    hosting: local
+- name: recursive_character
+  description: Split on paragraphs, then sentences, then words until chunks fit. Common
+    default in LangChain/LlamaIndex.
+  attributes:
+    default_chunk_tokens: 512
+    preserves_structure: true
+    cost_tier: free
+    hosting: local
+- name: semantic
+  description: Split where embedding similarity between adjacent sentences drops.
+    Better boundaries, costs extra embedding passes at ingestion.
+  attributes:
+    default_chunk_tokens: 512
+    preserves_structure: true
+    cost_tier: free
+    hosting: local
+- name: sentence_window
+  description: Index single sentences, return surrounding sentences at retrieval time.
+    Good for precise matching with more context.
+  attributes:
+    default_chunk_tokens: 128
+    preserves_structure: true
+    cost_tier: free
+    hosting: local
+- name: contextual_chunks
+  description: An LLM writes a short context (about 50-100 tokens) that is prepended
+    to each chunk before embedding and BM25 indexing. Costs one LLM call per chunk
+    at ingestion; free if the context LLM runs locally.
+  attributes:
+    preserves_structure: true
+    needs_ingestion_llm_call: true
+    cost_tier: freemium
+    hosting: either
+- name: sentence_chunks
+  description: Sentence-based chunking with a configured sentence count and overlap.
+  attributes: {}
+- name: ast_code_chunks
+  description: Function/class-level code chunks extracted from an abstract syntax
+    tree.
+  attributes: {}
+- name: paragraph_aware
+  description: Paragraph-aware chunking with target length and overlap.
+  attributes: {}
+- name: section_aware
+  description: Section-aware document chunking that preserves heading and section
+    boundaries.
+  attributes: {}
+- name: docling-hybrid-chunker
+  description: Docling HybridChunker for structure-aware PDF chunking.
+  attributes: {}
+embedder:
+- name: bge-small-en-v1.5
+  description: Small open embedding model, fast on CPU.
+  attributes:
+    dim: 384
+    max_tokens: 512
+    cost_tier: free
+    hosting: local
+- name: bge-base-en-v1.5
+  description: Larger BGE model, better quality, slower on CPU.
+  attributes:
+    dim: 768
+    max_tokens: 512
+    cost_tier: free
+    hosting: local
+- name: bge-m3
+  description: Open multilingual embedding model from BAAI with a long input window.
+    Produces dense (and optionally sparse) vectors. Needs a GPU or patience on CPU.
+  attributes:
+    dim: 1024
+    max_tokens: 8192
+    cost_tier: free
+    hosting: local
+- name: all-MiniLM-L6-v2
+  description: Very small sentence-transformers model. Short input limit.
+  attributes:
+    dim: 384
+    max_tokens: 256
+    cost_tier: free
+    hosting: local
+- name: nomic-embed-text
+  description: Open long-context embedding model, available through Ollama.
+  attributes:
+    dim: 768
+    max_tokens: 8192
+    cost_tier: free
+    hosting: local
+- name: openai-text-embedding-3-small
+  description: Hosted embedding API. Pay per token, no local compute.
+  attributes:
+    dim: 1536
+    max_tokens: 8191
+    cost_tier: paid
+    hosting: api
+- name: openai-text-embedding-3-large
+  description: Larger hosted OpenAI embedding model. Output dimensions can be shortened
+    at request time (Supabase's hybrid-search guide uses 512).
+  attributes:
+    dim: 3072
+    max_tokens: 8191
+    supports_dim_reduction: true
+    cost_tier: paid
+    hosting: api
+- name: gemini-text-embedding-004
+  description: Google's hosted embedding model through the Gemini API. Free tier with
+    rate limits. The dim value is from memory, verify against Google's docs.
+  attributes:
+    dim: 768
+    cost_tier: freemium
+    hosting: api
+- name: mxbai-embed-large
+  description: Mixedbread mxbai-embed-large embedding model served through Ollama.
+  attributes: {}
+- name: jina-embeddings-v2-base-en
+  description: Jina English text embedding model.
+  attributes: {}
+- name: cohere-embed-multilingual-v3
+  description: Cohere embed-multilingual-v3.0 hosted embedding model.
+  attributes: {}
+- name: cohere-embed-english-v3
+  description: Cohere embed-english-v3.0 hosted embedding model.
+  attributes: {}
+- name: bge-small-en
+  description: BAAI/bge-small-en embedding model.
+  attributes: {}
+- name: visualized-bge-base-en-v1.5
+  description: BAAI Visualized BGE base English model for image-and-text embeddings.
+  attributes: {}
+- name: bge-small
+  description: BGE-small embedding family as named by the code-rag repository.
+  attributes: {}
+- name: voyage-2
+  description: Voyage-2 hosted dense embedding model.
+  attributes: {}
+- name: aleph-alpha-luminous-base
+  description: Aleph Alpha luminous-base embedding model.
+  attributes: {}
+- name: snowflake-arctic-embed-l-v2.0
+  description: Snowflake Arctic Embed L v2.0 embedding model.
+  attributes: {}
+- name: colqwen2-v1.0
+  description: ColQwen2 v1.0 multi-vector image-and-text embedding model.
+  attributes: {}
+- name: nvidia-nv-embed-v1
+  description: NVIDIA NV-Embed-v1 embedding model.
+  attributes: {}
+- name: qwen3-embedding-0.6b
+  description: Qwen3-Embedding-0.6B embedding model.
+  attributes: {}
+- name: ibm-granite-embedding
+  description: IBM Granite embedding model as named in the Red Hat reference pipeline.
+  attributes: {}
+- name: sentence-transformers-unspecified
+  description: Sentence Transformers embedding model; the repository does not identify
+    the exact model ID.
+  attributes: {}
+vector_store:
+- name: pgvector
+  description: Postgres extension. Vectors live next to relational data, so metadata
+    filtering is plain SQL. Runs on Supabase or self-hosted.
+  attributes:
+    max_index_dim: 2000
+    metadata_filtering: true
+    cost_tier: free
+    hosting: either
+- name: chroma
+  description: Embedded vector DB for prototypes; runs in-process or as a small server.
+  attributes:
+    metadata_filtering: true
+    cost_tier: free
+    hosting: local
+- name: faiss
+  description: Similarity-search library. In-memory index, no built-in persistence
+    layer or metadata store.
+  attributes:
+    metadata_filtering: false
+    cost_tier: free
+    hosting: local
+- name: qdrant
+  description: Dedicated vector DB with strong payload filtering. Self-host or use
+    their cloud.
+  attributes:
+    metadata_filtering: true
+    cost_tier: freemium
+    hosting: either
+- name: pinecone
+  description: Fully managed vector DB. No infrastructure to run.
+  attributes:
+    metadata_filtering: true
+    cost_tier: freemium
+    hosting: api
+- name: weaviate
+  description: Open-source vector DB with built-in hybrid (BM25 + vector) search.
+    Self-host with Docker or use their cloud.
+  attributes:
+    metadata_filtering: true
+    cost_tier: freemium
+    hosting: either
+- name: milvus
+  description: Open-source vector DB built for large collections. Self-host or use
+    a managed cloud.
+  attributes:
+    metadata_filtering: true
+    cost_tier: freemium
+    hosting: either
+- name: lancedb
+  description: LanceDB vector database used by the code-rag repository.
+  attributes: {}
+retriever:
+- name: dense
+  description: Embedding similarity search only.
+  attributes:
+    needs_extra_llm_call: false
+    cost_tier: free
+    hosting: local
+- name: bm25
+  description: Keyword (sparse) search. Strong on exact terms, IDs, code identifiers.
+  attributes:
+    needs_extra_llm_call: false
+    cost_tier: free
+    hosting: local
+- name: hybrid
+  description: Dense plus BM25, merged with reciprocal rank fusion.
+  attributes:
+    needs_extra_llm_call: false
+    cost_tier: free
+    hosting: local
+- name: multi_query
+  description: LLM rewrites the question into several queries, results merged. Better
+    recall, one extra LLM call per request.
+  attributes:
+    needs_extra_llm_call: true
+    cost_tier: free
+    hosting: local
+reranker:
+- name: none
+  description: No reranking; use retriever order.
+  attributes:
+    latency_impact: none
+    cost_tier: free
+    hosting: local
+- name: cross-encoder-minilm
+  description: Small MS MARCO cross-encoder. Cheap reranking on CPU.
+  attributes:
+    latency_impact: medium
+    cost_tier: free
+    hosting: local
+- name: bge-reranker-base
+  description: Stronger open cross-encoder. Noticeably slower on CPU.
+  attributes:
+    latency_impact: high
+    cost_tier: free
+    hosting: local
+- name: cohere-rerank
+  description: Hosted reranking API. Network round trip, free trial tier then paid.
+  attributes:
+    latency_impact: medium
+    cost_tier: paid
+    hosting: api
+- name: flagembedding-llm-reranker
+  description: FlagEmbedding's LLM-based reranker built on a 2B Gemma model, as used
+    in the AutoRAG paper. latency_impact is a judgment, not a measurement.
+  attributes:
+    latency_impact: high
+    cost_tier: free
+    hosting: local
+- name: bge-reranker-v2-m3
+  description: Open multilingual cross-encoder reranker from BAAI. latency_impact
+    is a judgment, not a measurement.
+  attributes:
+    latency_impact: high
+    cost_tier: free
+    hosting: local
+- name: colbertv2
+  description: ColBERT v2 late-interaction multivector reranker.
+  attributes: {}
+- name: ms-marco-minilm-l-6-v2
+  description: MS MARCO MiniLM L-6-v2 cross-encoder reranker.
+  attributes: {}
+- name: gpt-4o
+  description: GPT-4o used as an LLM-based reranker for multimodal image candidates.
+  attributes: {}
+- name: heuristic-reranker
+  description: Five-signal heuristic reranker combining semantic, lexical, token-overlap
+    and metadata signals.
+  attributes: {}
+llm:
+- name: llama-3.2-3b-ollama
+  description: Small local model served through Ollama. Runs on a laptop, weaker reasoning.
+  attributes:
+    cost_tier: free
+    hosting: local
+- name: llama-3.3-70b-groq
+  description: Large open model through Groq's hosted API. Fast, free tier is rate
+    limited.
+  attributes:
+    cost_tier: freemium
+    hosting: api
+- name: gemini-flash
+  description: Google's Flash-tier model through the Gemini API. Free tier with rate
+    limits.
+  attributes:
+    cost_tier: freemium
+    hosting: api
+- name: openai-mini-tier
+  description: OpenAI's small hosted model tier. Pay per token.
+  attributes:
+    cost_tier: paid
+    hosting: api
+- name: gpt-3.5-turbo
+  description: OpenAI's older small hosted model, used as the generator in the AutoRAG
+    paper. Pay per token.
+  attributes:
+    cost_tier: paid
+    hosting: api
+- name: gpt-4
+  description: OpenAI's larger hosted model, used by Thomson Reuters in their support
+    RAG post. Pay per token.
+  attributes:
+    cost_tier: paid
+    hosting: api
+- name: qwen3-9b-ollama
+  description: Mid-size open model served locally through Ollama. Needs a decent GPU
+    or lots of RAM; stronger than a 3B model.
+  attributes:
+    cost_tier: free
+    hosting: local
+- name: llama3.1-8b-ollama
+  description: Llama 3.1 8B model served locally through Ollama.
+  attributes: {}
+- name: llama3-ollama
+  description: Llama 3 model served locally through Ollama.
+  attributes: {}
+- name: deepseek-r1-0528-hf
+  description: DeepSeek-R1-0528 served through Hugging Face inference.
+  attributes: {}
+- name: deepseek-chat
+  description: DeepSeek Chat API model.
+  attributes: {}
+- name: mistral-7b-instruct-v0.1
+  description: Mistral-7B-Instruct-v0.1 model self-hosted on OpenShift.
+  attributes: {}
+- name: mixtral-8x7b-instruct-v0.1
+  description: Mixtral-8x7B-Instruct-v0.1 served through Hugging Face inference.
+  attributes: {}
+- name: cohere-command-r
+  description: Cohere Command-R hosted generation model.
+  attributes: {}
+- name: aleph-alpha-luminous-extended-control
+  description: Aleph Alpha luminous-extended-control generation model.
+  attributes: {}
+- name: cohere-command
+  description: Cohere Command generation model served through OCI Generative AI.
+  attributes: {}
+- name: gemma-2b-ollama
+  description: Gemma 2B model served through Ollama.
+  attributes: {}
+- name: gpt-4o
+  description: OpenAI GPT-4o hosted generation model.
+  attributes: {}
+- name: gpt-4o-mini
+  description: OpenAI GPT-4o-mini hosted generation model.
+  attributes: {}
+- name: gpt-4o-2024-08-06
+  description: OpenAI GPT-4o dated model snapshot.
+  attributes: {}
+- name: claude-3-haiku
+  description: Anthropic Claude 3 Haiku used for contextual chunk generation.
+  attributes: {}
+- name: gpt-4-mini
+  description: GPT-4-mini model as named in the repository README.
+  attributes: {}
+- name: gemini-api-unspecified
+  description: Google Gemini API; the repository does not specify a model ID.
+  attributes: {}
+- name: qwen2.5-vl-3b-instruct
+  description: Qwen2.5-VL-3B-Instruct vision-language model.
+  attributes: {}
+- name: nvidia-llama-3.1-nemotron-51b-instruct
+  description: NVIDIA Llama 3.1 Nemotron 51B Instruct model.
+  attributes: {}
+- name: amazon-titan-text-express-v1
+  description: Amazon Titan Text Express v1 generation model.
+  attributes: {}
+- name: gemini-2.5-flash
+  description: Google Gemini 2.5 Flash generation model.
+  attributes: {}
+- name: gpt-4.1
+  description: OpenAI GPT-4.1 generation model.
+  attributes: {}
+- name: granite-8b
+  description: IBM Granite 8B generation model as named in the Red Hat reference pipeline.
+  attributes: {}
+- name: llama3.2-3b-ollama
+  description: Ollama model tag llama3.2:3b used for local response generation.
+  attributes: {}
+- name: deepseek-r1-14b-ollama
+  description: DeepSeek-R1 14B model served locally through Ollama.
+  attributes: {}

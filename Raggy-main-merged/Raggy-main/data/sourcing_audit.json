@@ -1,0 +1,59 @@
+{
+  "new_verified_rows_in_csv": 43,
+  "existing_seed_rows": 6,
+  "projected_seed_rows_after_successful_import": 49,
+  "all_new_rows_checked_yes": true,
+  "unique_source_urls": 43,
+  "duplicate_titles_against_seed": 0,
+  "duplicate_source_urls_against_seed": 0,
+  "reported_results_rows": 4,
+  "seed_modified": false,
+  "project_importer_run": false,
+  "project_importer_blocker": "The supplied ZIP does not include app/services/catalog.py or app/services/precedent_import.py, which the importer imports. Static CSV/catalog checks were run instead.",
+  "coverage": {
+    "data_type": {
+      "web_pages": 9,
+      "mixed": 16,
+      "tabular": 4,
+      "pdf_docs": 8,
+      "chat_logs": 3,
+      "code": 3
+    },
+    "scale": {
+      "small": 39,
+      "large": 3,
+      "medium": 1
+    },
+    "latency_need": {
+      "interactive": 38,
+      "realtime": 4,
+      "batch": 1
+    },
+    "budget_tier": {
+      "low": 31,
+      "enterprise": 6,
+      "free": 6
+    },
+    "hosting": {
+      "hybrid": 17,
+      "cloud": 17,
+      "local": 9
+    },
+    "evidence_level": {
+      "reference_implementation": 23,
+      "self_described": 16,
+      "reported_results": 4
+    },
+    "source_type": {
+      "docs": 22,
+      "repo": 19,
+      "blog": 2
+    }
+  },
+  "notes": [
+    "The six existing candidate titles were removed from the CSV because they already exist in precedents.seed.json; leaving them in the import sheet would trigger duplicate-title errors.",
+    "Two retrieval-only sources were excluded because they did not document a complete answer-generation RAG pipeline.",
+    "Component catalog entries added in this pass have empty attributes where pricing/hosting attributes were not separately verified; this is permitted by the project instructions.",
+    "Where the source did not state corpus size, the use_case notes the context used for the scale profile."
+  ]
+}

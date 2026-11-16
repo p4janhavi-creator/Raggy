@@ -1,0 +1,8 @@
+New CSV rows: 43
+All checked=yes: True
+Unique source URLs: 43
+Existing seed rows: 6
+Projected seed total after importer --write: 49
+Reported-results rows: 4
+Project importer: NOT RUN (required app/services modules absent from supplied ZIP).
+Seed file: unchanged.

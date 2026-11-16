@@ -1,0 +1,33 @@
+{
+  "_readme": "Copy an entry into precedents.seed.json once every field is real. Rules: source_url must be a public page you actually read; results must come from that source (set results.evidence_level to reported_results (source gives measured numbers), qualitative_only (claims an outcome, no numbers) or reference_implementation (documented stack, no outcomes)); component names must match data/components.yaml exactly, and if the source used something not in the catalog, add it to the catalog first. No TODO markers survive validation.",
+  "precedents": [
+    {
+      "title": "TODO short descriptive title",
+      "use_case": "TODO 2-4 sentences: what was built, for whom, over what data",
+      "data_type": "pdf_docs",
+      "scale": "small",
+      "latency_need": "interactive",
+      "budget_tier": "free",
+      "hosting": "cloud",
+      "components": {
+        "chunker": "recursive_character",
+        "embedder": "bge-small-en-v1.5",
+        "vector_store": "pgvector",
+        "retriever": "hybrid",
+        "reranker": "none",
+        "llm": "llama-3.3-70b-groq"
+      },
+      "results": {"evidence_level": "reference_implementation"},
+      "source_url": "TODO https://...",
+      "source_type": "blog"
+    }
+  ],
+  "_allowed_values": {
+    "data_type": ["pdf_docs", "web_pages", "code", "tabular", "chat_logs", "mixed"],
+    "scale": ["small", "medium", "large"],
+    "latency_need": ["realtime", "interactive", "batch"],
+    "budget_tier": ["free", "low", "enterprise"],
+    "hosting": ["local", "cloud", "hybrid"],
+    "source_type": ["paper", "repo", "blog", "docs"]
+  }
+}

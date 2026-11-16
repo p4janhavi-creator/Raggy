@@ -1,0 +1,26 @@
+{
+  "merge_source_project": "Raggy-main.zip",
+  "merge_source_updates": "update.zip",
+  "catalog_components": {
+    "chunker": 10,
+    "embedder": 23,
+    "vector_store": 8,
+    "retriever": 4,
+    "reranker": 10,
+    "llm": 31
+  },
+  "catalog_total": 86,
+  "original_precedents": 6,
+  "imported_precedents": 43,
+  "total_precedents": 49,
+  "imported_evidence_levels": {
+    "reference_implementation": 23,
+    "self_described": 16,
+    "reported_results": 4
+  },
+  "notes": [
+    "All 43 imported rows had checked=yes in the supplied CSV.",
+    "The importer validates schema and catalog references; it does not independently re-open external sources.",
+    "Unknown component attributes were left unspecified; catalog tests were updated accordingly."
+  ]
+}

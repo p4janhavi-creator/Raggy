@@ -1,0 +1,4 @@
+# Only for EMBEDDING_PROVIDER=local (your PC). Pulls in PyTorch: too big for a free host,
+# so deployed builds use EMBEDDING_PROVIDER=hf_api and never install this file.
+-r requirements.txt
+sentence-transformers>=3.0
